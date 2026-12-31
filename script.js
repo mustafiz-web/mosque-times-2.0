@@ -81,21 +81,44 @@ onValue(
 );
 
 /* ── Save handler: writes to DB → onValue fires → home screen updates instantly ── */
+let _isSaving = false;
+function showErrorToast(msg) {
+  const t = document.getElementById("toast");
+  if (!t) return;
+  const orig = t.textContent;
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => { t.classList.remove("show"); t.textContent = orig; }, 3400);
+}
+
 window.save = async function () {
+  if (_isSaving) return;
+
   const data = {
     mosqueName: document.getElementById("i-mosque").value.trim() || FALLBACK.mosqueName
   };
-  KEYS.forEach(k => {
-    data[k] = document.getElementById("i-" + k).value.trim();
-  });
+  for (const k of KEYS) {
+    const val = document.getElementById("i-" + k).value.trim();
+    if (!val || toMinutes(val) === null) {
+      showErrorToast("⚠️ সঠিক সময় লিখুন (যেমন: ৫:০০ AM)");
+      return;
+    }
+    data[k] = val;
+  }
+
+  _isSaving = true;
+  const btns = document.querySelectorAll(".save-btn, .mobile-save-btn");
+  btns.forEach(b => { b.disabled = true; b.style.opacity = "0.7"; });
 
   try {
     await set(ref(db, "prayerTimes"), data);
     window.celebrate();
   } catch (err) {
     console.error("Firebase write error:", err);
-    apply(data);
-    window.celebrate();
+    showErrorToast("⚠️ সংরক্ষণ ব্যর্থ হয়েছে! আবার চেষ্টা করুন");
+  } finally {
+    _isSaving = false;
+    btns.forEach(b => { b.disabled = false; b.style.opacity = ""; });
   }
 };
 
@@ -154,25 +177,35 @@ window.celebrate = function(){
 };
 
 /* ═══════════════════════════════════════
+   SHARED HELPERS (TIME & BANGLA DIGITS)
+═══════════════════════════════════════ */
+const BN = n => String(n).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
+const pad2 = n => String(n).padStart(2, "0");
+
+function setTextIfChanged(el, val) {
+  if (el && el.textContent !== val) el.textContent = val;
+}
+
+/* Convert "৬:৪৫ PM" or "6:45 PM" → minutes since midnight */
+function toMinutes(str) {
+  if (!str || str.includes("—")) return null;
+  const s = str.replace(/[০-৯]/g, d => "০১২৩৪৫৬৭৮৯".indexOf(d).toString());
+  const m = s.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const mn = parseInt(m[2], 10);
+  const pm = /pm/i.test(m[3]);
+  if (pm && h !== 12) h += 12;
+  if (!pm && h === 12) h = 0;
+  return h * 60 + mn;
+}
+
+/* ═══════════════════════════════════════
    ACTIVE WAQT DETECTION
    Reads .p-time text → compares with clock
    Marks correct .p-row with class .now
 ═══════════════════════════════════════ */
 const WAQT_KEYS = ["sehri","fajr","zuhr","asr","iftar","maghrib","isha"];
-
-/* Convert "৬:৪৫ PM" or "6:45 PM" → minutes since midnight */
-function toMinutes(str){
-  if(!str||str.includes("—")) return null;
-  /* Bangla digits → ASCII */
-  const s = str.replace(/[০-৯]/g, d=>"০১২৩৪৫৬৭৮৯".indexOf(d).toString());
-  const m = s.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-  if(!m) return null;
-  let h=parseInt(m[1]), mn=parseInt(m[2]);
-  const pm=/pm/i.test(m[3]);
-  if(pm&&h!==12) h+=12;
-  if(!pm&&h===12) h=0;
-  return h*60+mn;
-}
 
 let _emberTimer=null;
 
@@ -188,8 +221,8 @@ function markActiveWaqt(){
 
   if(!entries.length) return;
 
-  /* Active = last entry whose start ≤ now (wraps at midnight to last) */
-  let activeKey=entries[0].k;
+  /* Active = last entry whose start ≤ now (wraps at midnight to last valid entry) */
+  let activeKey=entries[entries.length-1].k;
   for(const e of entries){ if(cur>=e.t) activeKey=e.k; }
 
   /* Apply / remove classes */
@@ -284,7 +317,6 @@ document.querySelectorAll(".p-row").forEach(row=>{
 /* ═══════════════════════════════════════
    BANGLA & HIJRI DATES
 ═══════════════════════════════════════ */
-const BN=n=>String(n).replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
 const BNM=["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
 const BND=["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"];
 const HJM=["مُحَرَّم","صَفَر","رَبِيع الأوَّل","رَبِيع الثَّانِي","جُمَادَى الأولَى","جُمَادَى الثَّانِيَة","رَجَب","شَعْبَان","رَمَضَان","شَوَّال","ذُو الْقَعْدَة","ذُو الْحِجَّة"];
@@ -307,215 +339,186 @@ refreshDates();
 setTimeout(()=>{refreshDates();setInterval(refreshDates,86400000);},new Date().setHours(24,0,0,0)-Date.now());
 
 /* ═══════════════════════════════════════
-   IFTAR / SEHRI COUNTDOWN TIMER
-   Real-time: counts from actual current moment
-   Updates every 250ms for smooth seconds
+   UNIFIED COUNTDOWN ENGINE
+   (Sehri, Iftar & Next Prayer — single loop,
+    visibility-aware, minimal DOM writes)
 ═══════════════════════════════════════ */
-(function initCountdown(){
-  const pad  = n => String(n).padStart(2,"0");
-  const BN2  = s => String(s).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
+(function initUnifiedCountdowns() {
+  const PRAYERS = [
+    { key: "fajr",    name: "ফজর",    ar: "الفجر",   emoji: "🌄" },
+    { key: "zuhr",    name: "যোহর",   ar: "الظهر",   emoji: "☀️" },
+    { key: "asr",     name: "আসর",    ar: "العصر",   emoji: "🌤" },
+    { key: "maghrib", name: "মাগরিব", ar: "المغرب",  emoji: "🌆" },
+    { key: "isha",    name: "এশা",    ar: "العشاء",  emoji: "🌃" }
+  ];
 
-  /* Parse "৬:৪৫ PM" or "6:45 PM" → minutes since midnight */
-  function parseTimeTxt(txt){
-    if(!txt) return null;
-    const s = txt.replace(/[০-৯]/g, d=>"০১২৩৪৫৬৭৮৯".indexOf(d).toString());
-    const m = s.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-    if(!m) return null;
-    let h=parseInt(m[1]), mn=parseInt(m[2]);
-    if(/pm/i.test(m[3])&&h!==12) h+=12;
-    if(/am/i.test(m[3])&&h===12) h=0;
-    return h*60+mn; /* minutes since midnight */
-  }
-
-  /* Get a fresh Date object set to today at the given minute-of-day.
-     If that moment is already past, advance to tomorrow. */
-  function getTarget(key){
-    const el = document.getElementById("t-"+key);
-    if(!el) return null;
-    const mins = parseTimeTxt(el.textContent||"");
-    if(mins===null) return null;
-    const now  = new Date();
+  function getTarget(key) {
+    const el = document.getElementById("t-" + key);
+    if (!el) return null;
+    const mins = toMinutes(el.textContent || "");
+    if (mins === null) return null;
+    const now = new Date();
     const target = new Date(now);
-    target.setHours(Math.floor(mins/60), mins%60, 0, 0);
-    if(target <= now) target.setDate(target.getDate()+1);
+    target.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+    if (target <= now) target.setDate(target.getDate() + 1);
     return target;
   }
 
-  function render(prefix, target){
-    const hEl = document.getElementById("cdp-"+prefix+"-h");
-    const mEl = document.getElementById("cdp-"+prefix+"-m");
-    const sEl = document.getElementById("cdp-"+prefix+"-s");
-    const lEl = document.getElementById("cdp-"+prefix+"-lbl");
-    if(!hEl||!mEl||!sEl) return;
+  function formatRemaining(diffMs) {
+    const totalSec = Math.floor(diffMs / 1000);
+    const hh = Math.floor(totalSec / 3600);
+    const mm = Math.floor((totalSec % 3600) / 60);
+    const ss = totalSec % 60;
+    let lbl;
+    if (hh > 0)      lbl = BN(hh) + " ঘণ্টা " + BN(mm) + " মিনিট বাকি";
+    else if (mm > 0) lbl = BN(mm) + " মিনিট " + BN(ss) + " সেকেন্ড বাকি";
+    else             lbl = "মাত্র " + BN(ss) + " সেকেন্ড বাকি!";
+    return { h: BN(pad2(hh)), m: BN(pad2(mm)), s: BN(pad2(ss)), lbl };
+  }
 
-    if(!target){
-      hEl.textContent=mEl.textContent=sEl.textContent="--";
-      if(lEl) lEl.textContent="সময় পাওয়া যায়নি";
+  function renderSehriIftar(prefix, target) {
+    const hEl = document.getElementById("cdp-" + prefix + "-h");
+    const mEl = document.getElementById("cdp-" + prefix + "-m");
+    const sEl = document.getElementById("cdp-" + prefix + "-s");
+    const lEl = document.getElementById("cdp-" + prefix + "-lbl");
+    if (!hEl || !mEl || !sEl) return;
+
+    if (!target) {
+      setTextIfChanged(hEl, "--");
+      setTextIfChanged(mEl, "--");
+      setTextIfChanged(sEl, "--");
+      setTextIfChanged(lEl, "সময় পাওয়া যায়নি");
       return;
     }
 
-    /* Use real wall-clock diff from this exact moment */
     const diffMs = target.getTime() - Date.now();
-
-    if(diffMs <= 0){
-      hEl.textContent=mEl.textContent=sEl.textContent=BN2("00");
-      if(lEl) lEl.textContent=(prefix==="iftar")?"🌇 ইফতারের সময় হয়েছে!":"🌙 সেহরির সময় শেষ!";
+    if (diffMs <= 0) {
+      const zero = BN("00");
+      setTextIfChanged(hEl, zero);
+      setTextIfChanged(mEl, zero);
+      setTextIfChanged(sEl, zero);
+      setTextIfChanged(lEl, prefix === "iftar" ? "🌇 ইফতারের সময় হয়েছে!" : "🌙 সেহরির সময় শেষ!");
       return;
     }
 
-    const totalSec = Math.floor(diffMs/1000);
-    const hh = Math.floor(totalSec/3600);
-    const mm = Math.floor((totalSec%3600)/60);
-    const ss = totalSec%60;
-
-    hEl.textContent = BN2(pad(hh));
-    mEl.textContent = BN2(pad(mm));
-    sEl.textContent = BN2(pad(ss));
-
-    if(lEl){
-      if(hh>0)      lEl.textContent = BN2(hh)+" ঘণ্টা "+BN2(mm)+" মিনিট বাকি";
-      else if(mm>0) lEl.textContent = BN2(mm)+" মিনিট "+BN2(ss)+" সেকেন্ড বাকি";
-      else          lEl.textContent = "মাত্র "+BN2(ss)+" সেকেন্ড বাকি!";
-    }
+    const f = formatRemaining(diffMs);
+    setTextIfChanged(hEl, f.h);
+    setTextIfChanged(mEl, f.m);
+    setTextIfChanged(sEl, f.s);
+    setTextIfChanged(lEl, f.lbl);
   }
 
-  function tickAll(){
-    render("iftar", getTarget("iftar"));
-    render("sehri", getTarget("sehri"));
-  }
-
-
-  /* rAF-based tick: syncs to display refresh, no drift, smooth seconds */
-  tickAll();
-  let _lastSec=-1;
-  (function rafTick(){
-    const s=Math.floor(Date.now()/1000);
-    if(s!==_lastSec){_lastSec=s;tickAll();}
-    requestAnimationFrame(rafTick);
-  })();
-
-  /* Re-tick when Firebase updates prayer times */
-  const obs = new MutationObserver(()=>{ tickAll(); });
-  ["t-iftar","t-sehri"].forEach(id=>{
-    const el=document.getElementById(id);
-    if(el) obs.observe(el,{childList:true,characterData:true,subtree:true});
-  });
-})();
-
-/* ═══════════════════════════════════════
-   NEXT PRAYER COUNTDOWN TIMER
-   Finds next upcoming prayer and counts down to it
-═══════════════════════════════════════ */
-(function initNextPrayerCountdown(){
-  const pad  = n => String(n).padStart(2,"0");
-  const BN2  = s => String(s).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
-
-  /* Prayer definitions: key, display name, Arabic, emoji */
-  const PRAYERS = [
-    { key:"fajr",    name:"ফজর",    ar:"الفجر",    emoji:"🌄" },
-    { key:"zuhr",    name:"যোহর",   ar:"الظهر",    emoji:"☀️" },
-    { key:"asr",     name:"আসর",    ar:"العصر",    emoji:"🌤" },
-    { key:"maghrib", name:"মাগরিব", ar:"المغرب",   emoji:"🌆" },
-    { key:"isha",    name:"এশা",    ar:"العشاء",   emoji:"🌃" },
-  ];
-
-  function parseTimeTxt(txt){
-    if(!txt) return null;
-    const s = txt.replace(/[০-৯]/g, d=>"০১২৩৪৫৬৭৮৯".indexOf(d).toString());
-    const m = s.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-    if(!m) return null;
-    let h=parseInt(m[1]), mn=parseInt(m[2]);
-    if(/pm/i.test(m[3])&&h!==12) h+=12;
-    if(/am/i.test(m[3])&&h===12) h=0;
-    return h*60+mn;
-  }
-
-  function getNextPrayer(){
+  function getNextPrayer() {
     const now = new Date();
-    const curMins = now.getHours()*60+now.getMinutes();
-    /* Find first prayer whose time is still in the future today */
-    for(const p of PRAYERS){
-      const el = document.getElementById("t-"+p.key);
-      if(!el) continue;
-      const mins = parseTimeTxt(el.textContent||"");
-      if(mins===null) continue;
-      if(mins > curMins){
+    const curMins = now.getHours() * 60 + now.getMinutes();
+    for (const p of PRAYERS) {
+      const el = document.getElementById("t-" + p.key);
+      if (!el) continue;
+      const mins = toMinutes(el.textContent || "");
+      if (mins === null) continue;
+      if (mins > curMins) {
         const target = new Date(now);
-        target.setHours(Math.floor(mins/60), mins%60, 0, 0);
-        return { prayer:p, target, timeStr:el.textContent };
+        target.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+        return { prayer: p, target, timeStr: el.textContent };
       }
     }
-    /* All prayers passed today — next is Fajr tomorrow */
     const p = PRAYERS[0];
-    const el = document.getElementById("t-"+p.key);
-    const mins = parseTimeTxt(el?el.textContent:"");
-    if(mins===null) return null;
+    const el = document.getElementById("t-" + p.key);
+    const mins = toMinutes(el ? el.textContent : "");
+    if (mins === null) return null;
     const target = new Date(now);
-    target.setDate(target.getDate()+1);
-    target.setHours(Math.floor(mins/60), mins%60, 0, 0);
-    return { prayer:p, target, timeStr:el?el.textContent:"" };
+    target.setDate(target.getDate() + 1);
+    target.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+    return { prayer: p, target, timeStr: el ? el.textContent : "" };
   }
 
-  function tickNextPrayer(){
+  function renderNextPrayer() {
     const result = getNextPrayer();
-    const hEl=document.getElementById("npp-h");
-    const mEl=document.getElementById("npp-m");
-    const sEl=document.getElementById("npp-s");
-    const lEl=document.getElementById("npp-lbl");
-    const nEl=document.getElementById("npp-name");
-    const arEl=document.getElementById("npp-ar");
-    const emEl=document.getElementById("npp-emoji");
-    const wtEl=document.getElementById("npp-waqt-time");
-    if(!hEl||!mEl||!sEl) return;
+    const hEl  = document.getElementById("npp-h");
+    const mEl  = document.getElementById("npp-m");
+    const sEl  = document.getElementById("npp-s");
+    const lEl  = document.getElementById("npp-lbl");
+    const nEl  = document.getElementById("npp-name");
+    const arEl = document.getElementById("npp-ar");
+    const emEl = document.getElementById("npp-emoji");
+    const wtEl = document.getElementById("npp-waqt-time");
+    if (!hEl || !mEl || !sEl) return;
 
-    if(!result){
-      hEl.textContent=mEl.textContent=sEl.textContent="--";
-      if(lEl) lEl.textContent="সময় পাওয়া যায়নি";
+    if (!result) {
+      setTextIfChanged(hEl, "--");
+      setTextIfChanged(mEl, "--");
+      setTextIfChanged(sEl, "--");
+      setTextIfChanged(lEl, "সময় পাওয়া যায়নি");
       return;
     }
 
-    /* Update prayer name/ar/emoji */
-    if(nEl) nEl.textContent = result.prayer.name;
-    if(arEl) arEl.textContent = result.prayer.ar;
-    if(emEl) emEl.textContent = result.prayer.emoji;
-    if(wtEl) wtEl.textContent = "ওয়াক্তের সময়: "+result.timeStr;
+    setTextIfChanged(nEl, result.prayer.name);
+    setTextIfChanged(arEl, result.prayer.ar);
+    setTextIfChanged(emEl, result.prayer.emoji);
+    setTextIfChanged(wtEl, "ওয়াক্তের সময়: " + result.timeStr);
 
-    const diffMs = result.target.getTime()-Date.now();
-    if(diffMs<=0){
-      hEl.textContent=mEl.textContent=sEl.textContent=BN2("00");
-      if(lEl) lEl.textContent="🕌 "+result.prayer.name+"এর ওয়াক্ত হয়েছে!";
+    const diffMs = result.target.getTime() - Date.now();
+    if (diffMs <= 0) {
+      const zero = BN("00");
+      setTextIfChanged(hEl, zero);
+      setTextIfChanged(mEl, zero);
+      setTextIfChanged(sEl, zero);
+      setTextIfChanged(lEl, "🕌 " + result.prayer.name + "এর ওয়াক্ত হয়েছে!");
       return;
     }
 
-    const totalSec=Math.floor(diffMs/1000);
-    const hh=Math.floor(totalSec/3600);
-    const mm=Math.floor((totalSec%3600)/60);
-    const ss=totalSec%60;
+    const f = formatRemaining(diffMs);
+    setTextIfChanged(hEl, f.h);
+    setTextIfChanged(mEl, f.m);
+    setTextIfChanged(sEl, f.s);
+    setTextIfChanged(lEl, f.lbl);
+  }
 
-    hEl.textContent=BN2(pad(hh));
-    mEl.textContent=BN2(pad(mm));
-    sEl.textContent=BN2(pad(ss));
+  function tickAll() {
+    renderSehriIftar("iftar", getTarget("iftar"));
+    renderSehriIftar("sehri", getTarget("sehri"));
+    renderNextPrayer();
+  }
 
-    if(lEl){
-      if(hh>0)      lEl.textContent=BN2(hh)+" ঘণ্টা "+BN2(mm)+" মিনিট বাকি";
-      else if(mm>0) lEl.textContent=BN2(mm)+" মিনিট "+BN2(ss)+" সেকেন্ড বাকি";
-      else          lEl.textContent="মাত্র "+BN2(ss)+" সেকেন্ড বাকি!";
+  let _lastSec = -1;
+  let _rafId = null;
+
+  function rafTick() {
+    if (document.hidden) {
+      _rafId = null;
+      return;
+    }
+    const s = Math.floor(Date.now() / 1000);
+    if (s !== _lastSec) {
+      _lastSec = s;
+      tickAll();
+    }
+    _rafId = requestAnimationFrame(rafTick);
+  }
+
+  function startLoop() {
+    if (!_rafId) {
+      _lastSec = -1;
+      tickAll();
+      _rafId = requestAnimationFrame(rafTick);
     }
   }
 
-  tickNextPrayer();
-  let _lastSec=-1;
-  (function rafTick(){
-    const s=Math.floor(Date.now()/1000);
-    if(s!==_lastSec){_lastSec=s;tickNextPrayer();}
-    requestAnimationFrame(rafTick);
-  })();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) startLoop();
+  });
+
+  startLoop();
 
   /* Re-tick when Firebase updates prayer times */
-  const obs=new MutationObserver(()=>tickNextPrayer());
-  ["fajr","zuhr","asr","maghrib","isha"].forEach(id=>{
-    const el=document.getElementById("t-"+id);
-    if(el) obs.observe(el,{childList:true,characterData:true,subtree:true});
+  let _obsTimer = null;
+  const obs = new MutationObserver(() => {
+    clearTimeout(_obsTimer);
+    _obsTimer = setTimeout(tickAll, 50);
+  });
+  ["sehri", "fajr", "zuhr", "asr", "iftar", "maghrib", "isha"].forEach(k => {
+    const el = document.getElementById("t-" + k);
+    if (el) obs.observe(el, { childList: true, characterData: true, subtree: true });
   });
 })();
 
