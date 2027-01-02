@@ -48,10 +48,25 @@ function apply(data) {
   /* Admin panel pre-fill */
   document.getElementById("i-mosque").value = nm;
 
-  /* Prayer times on home + admin inputs */
+  /* Prayer times on home + admin inputs — flash only changed times */
   KEYS.forEach(k => {
-    document.getElementById("t-" + k).textContent = d[k] || "— : —";
-    document.getElementById("i-" + k).value       = d[k] || "";
+    const nextVal = d[k] || "— : —";
+    const tEl = document.getElementById("t-" + k);
+    if (tEl && tEl.textContent !== nextVal) {
+      const hadValue = tEl.textContent && tEl.textContent !== "— : —";
+      tEl.textContent = nextVal;
+      if (hadValue) {
+        tEl.classList.remove("updated");
+        void tEl.offsetWidth;
+        tEl.classList.add("updated");
+        setTimeout(() => tEl.classList.remove("updated"), 700);
+      }
+    }
+    const iEl = document.getElementById("i-" + k);
+    if (iEl) {
+      iEl.value = d[k] || "";
+      iEl.classList.remove("fi-valid", "fi-invalid");
+    }
   });
 }
 
@@ -100,7 +115,7 @@ window.save = async function () {
   for (const k of KEYS) {
     const val = document.getElementById("i-" + k).value.trim();
     if (!val || toMinutes(val) === null) {
-      showErrorToast("⚠️ সঠিক সময় লিখুন (যেমন: ৫:০০ AM)");
+      showErrorToast("সঠিক সময় লিখুন (যেমন: ৫:০০ AM)");
       return;
     }
     data[k] = val;
@@ -108,17 +123,30 @@ window.save = async function () {
 
   _isSaving = true;
   const btns = document.querySelectorAll(".save-btn, .mobile-save-btn");
-  btns.forEach(b => { b.disabled = true; b.style.opacity = "0.7"; });
+  btns.forEach(b => {
+    b.disabled = true;
+    b.dataset.origText = b.textContent;
+    b.textContent = "⏳ সংরক্ষণ হচ্ছে...";
+    b.style.opacity = "0.8";
+  });
 
   try {
     await set(ref(db, "prayerTimes"), data);
+    btns.forEach(b => { b.textContent = "সংরক্ষিত হয়েছে"; });
     window.celebrate();
   } catch (err) {
     console.error("Firebase write error:", err);
-    showErrorToast("⚠️ সংরক্ষণ ব্যর্থ হয়েছে! আবার চেষ্টা করুন");
+    btns.forEach(b => { b.textContent = "সংরক্ষণ ব্যর্থ হয়েছে"; });
+    showErrorToast("সংরক্ষণ ব্যর্থ হয়েছে, আবার চেষ্টা করুন");
   } finally {
-    _isSaving = false;
-    btns.forEach(b => { b.disabled = false; b.style.opacity = ""; });
+    setTimeout(() => {
+      _isSaving = false;
+      btns.forEach(b => {
+        b.disabled = false;
+        b.style.opacity = "";
+        if (b.dataset.origText) b.textContent = b.dataset.origText;
+      });
+    }, 900);
   }
 };
 
@@ -182,8 +210,14 @@ window.celebrate = function(){
 const BN = n => String(n).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
 const pad2 = n => String(n).padStart(2, "0");
 
-function setTextIfChanged(el, val) {
-  if (el && el.textContent !== val) el.textContent = val;
+function setTextIfChanged(el, val, animateDigit = false) {
+  if (!el || el.textContent === val) return;
+  el.textContent = val;
+  if (animateDigit) {
+    el.classList.remove("digit-tick");
+    void el.offsetWidth;
+    el.classList.add("digit-tick");
+  }
 }
 
 /* Convert "৬:৪৫ PM" or "6:45 PM" → minutes since midnight */
@@ -301,18 +335,40 @@ WAQT_KEYS.forEach(k=>{
 /* Dust is now pure CSS — no JS spawn needed */
 
 /* ═══════════════════════════════════════
-   TOUCH RIPPLE
+   EVENT DELEGATION: TOUCH RIPPLE & LIVE INPUT VALIDATION
 ═══════════════════════════════════════ */
-document.querySelectorAll(".p-row").forEach(row=>{
-  row.addEventListener("pointerdown",function(e){
-    const rect=row.getBoundingClientRect();
-    const size=Math.max(rect.width,rect.height)*.65;
-    const x=e.clientX-rect.left-size/2, y=e.clientY-rect.top-size/2;
-    const r=document.createElement("div"); r.className="ripple-ring";
-    r.style.cssText=`width:${size}px;height:${size}px;left:${x}px;top:${y}px;`;
-    row.appendChild(r); setTimeout(()=>r.remove(),620);
-  },{passive:true});
-});
+const prayerListEl = document.querySelector(".prayer-list");
+if (prayerListEl) {
+  prayerListEl.addEventListener("pointerdown", function (e) {
+    const row = e.target.closest(".p-row");
+    if (!row) return;
+    const rect = row.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height) * 0.65;
+    const x = e.clientX - rect.left - size / 2;
+    const y = e.clientY - rect.top - size / 2;
+    const r = document.createElement("div");
+    r.className = "ripple-ring";
+    r.style.cssText = `width:${size}px;height:${size}px;left:${x}px;top:${y}px;`;
+    row.appendChild(r);
+    setTimeout(() => r.remove(), 620);
+  }, { passive: true });
+}
+
+const adminPanelEl = document.getElementById("pn-a");
+if (adminPanelEl) {
+  adminPanelEl.addEventListener("input", function (e) {
+    const input = e.target.closest(".fi");
+    if (!input || input.id === "i-mosque") return;
+    const val = input.value.trim();
+    if (!val) {
+      input.classList.remove("fi-valid", "fi-invalid");
+      return;
+    }
+    const valid = toMinutes(val) !== null;
+    input.classList.toggle("fi-valid", valid);
+    input.classList.toggle("fi-invalid", !valid);
+  });
+}
 
 /* ═══════════════════════════════════════
    BANGLA & HIJRI DATES
@@ -402,9 +458,9 @@ setTimeout(()=>{refreshDates();setInterval(refreshDates,86400000);},new Date().s
     }
 
     const f = formatRemaining(diffMs);
-    setTextIfChanged(hEl, f.h);
-    setTextIfChanged(mEl, f.m);
-    setTextIfChanged(sEl, f.s);
+    setTextIfChanged(hEl, f.h, true);
+    setTextIfChanged(mEl, f.m, true);
+    setTextIfChanged(sEl, f.s, true);
     setTextIfChanged(lEl, f.lbl);
   }
 
@@ -468,9 +524,9 @@ setTimeout(()=>{refreshDates();setInterval(refreshDates,86400000);},new Date().s
     }
 
     const f = formatRemaining(diffMs);
-    setTextIfChanged(hEl, f.h);
-    setTextIfChanged(mEl, f.m);
-    setTextIfChanged(sEl, f.s);
+    setTextIfChanged(hEl, f.h, true);
+    setTextIfChanged(mEl, f.m, true);
+    setTextIfChanged(sEl, f.s, true);
     setTextIfChanged(lEl, f.lbl);
   }
 
@@ -520,6 +576,61 @@ setTimeout(()=>{refreshDates();setInterval(refreshDates,86400000);},new Date().s
     const el = document.getElementById("t-" + k);
     if (el) obs.observe(el, { childList: true, characterData: true, subtree: true });
   });
+})();
+
+/* ═══════════════════════════════════════
+   POINTER-FOLLOWING LIQUID GLASS LIGHT & SUBTLE 3D TILT
+   Desktop only: (hover: hover) & !prefers-reduced-motion
+═══════════════════════════════════════ */
+(function initLiquidGlassPointer() {
+  const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const reduced  = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!canHover || reduced) return;
+
+  const root = document.querySelector(".root");
+  if (!root) return;
+
+  let activeCard = null;
+  let rafPending = false;
+  let lastX = 0, lastY = 0;
+
+  function updateCard() {
+    rafPending = false;
+    if (!activeCard) return;
+    const rect = activeCard.getBoundingClientRect();
+    const x = lastX - rect.left;
+    const y = lastY - rect.top;
+    const rx = ((y / rect.height) - 0.5) * -2.2;
+    const ry = ((x / rect.width)  - 0.5) *  2.2;
+    activeCard.style.setProperty("--mx", x.toFixed(1) + "px");
+    activeCard.style.setProperty("--my", y.toFixed(1) + "px");
+    activeCard.style.setProperty("--glow-op", "1");
+    activeCard.style.transform = `perspective(800px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-1px)`;
+  }
+
+  root.addEventListener("pointermove", (e) => {
+    const card = e.target.closest(".p-row, .countdown-panel, .next-prayer-panel, .visitor-card");
+    if (activeCard && activeCard !== card) {
+      activeCard.style.setProperty("--glow-op", "0");
+      activeCard.style.transform = "";
+    }
+    activeCard = card;
+    if (!card) return;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (!rafPending) {
+      rafPending = true;
+      requestAnimationFrame(updateCard);
+    }
+  }, { passive: true });
+
+  root.addEventListener("pointerleave", () => {
+    if (activeCard) {
+      activeCard.style.setProperty("--glow-op", "0");
+      activeCard.style.transform = "";
+      activeCard = null;
+    }
+  }, { passive: true });
 })();
 
 /* ═══════════════════════════════════════

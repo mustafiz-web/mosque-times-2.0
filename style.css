@@ -20,13 +20,20 @@
   --text-secondary: #A8B8AA;
   --text-muted:     #7A8D7D;
 
-  /* Surfaces & Borders */
-  --surface-card:   rgba(13, 42, 32, 0.86);
+  /* Typography */
+  --font-bn: 'Hind Siliguri', sans-serif;
+  --font-ui: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
+  --font-ar: 'Amiri', 'Noto Naskh Arabic', serif;
+
+  /* Liquid Glass Surfaces */
+  --surface-card:   rgba(13, 42, 32, 0.88);
   --surface-elev:   rgba(16, 51, 39, 0.92);
-  --surface-input:  rgba(7, 27, 21, 0.85);
-  --border-subtle:  rgba(214, 181, 109, 0.18);
-  --border-gold:    rgba(214, 181, 109, 0.38);
-  --border-strong:  rgba(232, 214, 166, 0.65);
+  --surface-glass:  rgba(13, 42, 32, 0.62);
+  --surface-input:  rgba(7, 27, 21, 0.82);
+  --border-subtle:  rgba(214, 181, 109, 0.20);
+  --border-gold:    rgba(214, 181, 109, 0.42);
+  --border-strong:  rgba(232, 214, 166, 0.70);
+  --glass-highlight: inset 0 1px 0 rgba(232, 214, 166, 0.22);
 
   /* Elevation */
   --shadow-sm: 0 4px 16px rgba(2, 10, 7, 0.45);
@@ -53,7 +60,7 @@ html {
 }
 
 body {
-  font-family: 'Tiro Bangla', 'Hind Siliguri', sans-serif;
+  font-family: var(--font-bn);
   background: linear-gradient(175deg, #09221A 0%, var(--emerald-deep) 55%, #04110D 100%);
   color: var(--text-primary);
   min-height: 100vh;
@@ -61,7 +68,7 @@ body {
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 /* ══════════════════════════════════════════════════
@@ -218,27 +225,27 @@ body {
 }
 
 .basmala {
-  font-family: 'Aref Ruqaa Ink', serif;
-  font-size: clamp(1.35rem, 6vw, 1.95rem);
+  font-family: var(--font-ar);
+  font-size: clamp(1.4rem, 6vw, 2rem);
   color: var(--gold-soft);
   display: block;
   margin: 14px 4px 10px;
   line-height: 1.6;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
 }
 
 .mosque-name {
-  font-family: 'Tiro Bangla', serif;
-  font-size: clamp(1.65rem, 7.2vw, 2.4rem);
-  font-weight: 400;
+  font-family: var(--font-bn);
+  font-size: clamp(1.7rem, 7.2vw, 2.45rem);
+  font-weight: 700;
   color: var(--text-primary);
   background: linear-gradient(160deg, var(--gold-soft) 0%, var(--gold-antique) 55%, var(--gold-soft) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-  line-height: 1.3;
-  letter-spacing: 0.5px;
+  line-height: 1.28;
+  letter-spacing: 0.3px;
   animation: heroEntryName 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -547,18 +554,20 @@ body {
 
 .cdp-hh, .cdp-mm, .cdp-ss,
 .npp-hh, .npp-mm, .npp-ss {
-  font-family: 'Aref Ruqaa Ink', serif;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
   font-size: clamp(1.1rem, 4.8vw, 1.85rem);
   font-weight: 700;
-  line-height: 1;
-  min-width: 1.9ch;
+  line-height: 1.05;
+  min-width: 2.1ch;
   text-align: center;
   display: block;
-  border-radius: 8px;
-  padding: 5px 4px 3px;
+  border-radius: 10px;
+  padding: 6px 5px 5px;
   color: var(--text-primary);
-  background: rgba(7, 27, 21, 0.75);
+  background: rgba(7, 27, 21, 0.72);
   border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .cdp-item.iftar .cdp-hh,
@@ -590,6 +599,15 @@ body {
   align-self: center;
   padding-bottom: 14px;
   animation: colonBlink 1s step-end infinite;
+}
+
+.digit-tick {
+  animation: digitTick 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes digitTick {
+  0%   { opacity: 0.65; transform: translateY(-2px) scale(1.04); }
+  100% { opacity: 1;    transform: translateY(0) scale(1); }
 }
 
 .cdp-item.sehri .cdp-colon {
@@ -759,11 +777,12 @@ body {
 }
 
 .p-time {
-  font-family: 'Aref Ruqaa Ink', serif;
-  font-size: clamp(1.25rem, 5.2vw, 1.55rem);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(1.15rem, 4.8vw, 1.45rem);
   font-weight: 700;
   color: var(--gold-antique);
-  min-width: 80px;
+  min-width: 84px;
   text-align: right;
   flex-shrink: 0;
   line-height: 1;
@@ -937,6 +956,16 @@ body {
 .fi:focus {
   border-color: var(--gold-antique);
   box-shadow: 0 0 0 3px rgba(214, 181, 109, 0.14);
+}
+
+.fi.fi-valid {
+  border-color: rgba(52, 211, 153, 0.65);
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.12);
+}
+
+.fi.fi-invalid {
+  border-color: rgba(248, 113, 113, 0.75);
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.14);
 }
 
 .fgrid {
@@ -1261,9 +1290,41 @@ body {
   .d-desk {
     display: block;
   }
+  /* Liquid Glass UI on Tablet & Desktop */
+  .date-banner,
+  .countdown-panel,
+  .next-prayer-panel,
+  .p-row,
+  .adm-card,
+  .visitor-card,
+  .islamic-footer {
+    background: var(--surface-glass);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    box-shadow: var(--shadow-md), var(--glass-highlight);
+  }
+  .p-row,
+  .countdown-panel,
+  .next-prayer-panel,
+  .visitor-card {
+    transform-style: preserve-3d;
+    transition: transform 0.18s ease-out, border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+  .p-row::after,
+  .countdown-panel::after,
+  .next-prayer-panel::after,
+  .visitor-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: var(--glow-op, 0);
+    background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(232, 214, 166, 0.12), transparent 70%);
+    transition: opacity 0.25s ease;
+  }
   .p-row:hover {
     border-color: var(--border-gold);
-    transform: translateY(-1px);
+    box-shadow: var(--shadow-md), var(--shadow-gold), var(--glass-highlight);
   }
 }
 

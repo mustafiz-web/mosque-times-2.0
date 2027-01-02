@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="shortcut icon" href="mosque.png" type="image/x-icon">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa+Ink:wght@400;700&family=Scheherazade+New:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Tiro+Bangla:ital@0;1&family=Hind+Siliguri:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
   tailwind.config = {
@@ -79,7 +79,7 @@
 
 <!-- OVERLAY -->
 <div id="pcl" aria-hidden="true"></div>
-<div class="toast" id="toast" role="alert" aria-live="polite">✦ &nbsp; সফলভাবে সংরক্ষিত হয়েছে &nbsp; ✦</div>
+<div class="toast" id="toast" role="alert" aria-live="polite">সফলভাবে সংরক্ষিত হয়েছে</div>
 
 <!-- ROOT -->
 <div class="root">
@@ -131,15 +131,15 @@
   <!-- TABS -->
   <nav class="tab-rail" role="navigation" aria-label="প্রধান নেভিগেশন">
     <div class="tab-bar" role="tablist">
-      <button class="t-btn on" id="tb-s" onclick="sw('s')" role="tab" aria-selected="true"  aria-controls="pn-s">📿 নামাজের সময়সূচি</button>
-      <button class="t-btn"    id="tb-a" onclick="sw('a')" role="tab" aria-selected="false" aria-controls="pn-a">⚙️ সময় আপডেট</button>
+      <button class="t-btn on" id="tb-s" onclick="sw('s')" role="tab" aria-selected="true"  aria-controls="pn-s">নামাজের সময়সূচি</button>
+      <button class="t-btn"    id="tb-a" onclick="sw('a')" role="tab" aria-selected="false" aria-controls="pn-a">সময় পরিবর্তন</button>
     </div>
   </nav>
 
   <!-- SCHEDULE PANEL -->
   <section class="panel on" id="pn-s" role="tabpanel" aria-labelledby="tb-s">
-    <div class="live-dot" id="status-dot" aria-live="polite">
-      <span class="dot"></span><span id="status-txt">সংযোগ হচ্ছে...</span>
+    <div class="live-dot" id="status-dot" aria-live="polite" style="display:none;">
+      <span class="dot"></span><span id="status-txt"></span>
     </div>
     <div class="date-banner" role="complementary" aria-label="তারিখ">
       <div class="date-banner-inner"></div>
@@ -338,8 +338,8 @@
   <!-- ADMIN PANEL -->
   <section class="panel" id="pn-a" role="tabpanel" aria-labelledby="tb-a">
     <div class="adm-head">
-      <h2>✦ সময়সূচি আপডেট করুন ✦</h2>
-      <p>নিচের ফর্মে তথ্য পূরণ করে সংরক্ষণ করুন</p>
+      <h2>সময়সূচি পরিবর্তন করুন</h2>
+      <p>সঠিক সময় লিখে সংরক্ষণ করুন</p>
     </div>
     <div class="adm-card">
       <div class="fg">
@@ -357,7 +357,7 @@
       </div>
       <div class="fg"><label class="fl" for="i-isha"><span class="i">🌃</span> এশা</label><input type="text" id="i-isha" class="fi" placeholder="৮:৩০ PM"></div>
       <button class="save-btn" onclick="save()" aria-label="সংরক্ষণ করুন">
-        <span>✦ &nbsp; সংরক্ষণ করুন &nbsp; ✦</span>
+        <span>সংরক্ষণ করুন</span>
       </button>
     </div>
   </section>
@@ -376,17 +376,12 @@
         <span class="visitor-title">মোট পরিদর্শক</span>
         <div class="visitor-gem"></div>
       </div>
-      <div class="visitor-number-wrap">
+      <div class="visitor-number-wrap" style="margin-bottom:0;">
         <div class="visitor-icon-wrap">🕌</div>
         <div class="visitor-num-col">
           <span class="visitor-count" id="visitor-count">...</span>
           <span class="visitor-unit">জন পরিদর্শন করেছেন</span>
         </div>
-      </div>
-      <div class="visitor-live-row">
-        <span class="visitor-dot"></span>
-        <span class="visitor-live-txt">লাইভ কাউন্টার</span>
-        <span class="visitor-live-count">Firebase Realtime DB</span>
       </div>
     </div>
   </div>
@@ -433,7 +428,7 @@
   </div>
 </div>
 <div class="mobile-save-bar" id="mobile-bar" style="display:none;">
-  <button class="mobile-save-btn" onclick="save()">✦ &nbsp; সংরক্ষণ করুন &nbsp; ✦</button>
+  <button class="mobile-save-btn" onclick="save()">সংরক্ষণ করুন</button>
 </div>
 
 <!-- ══════════════════════════════════════════
